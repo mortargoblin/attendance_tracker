@@ -76,6 +76,11 @@
   "teacher.attendance.attendedOf": "{attended}/{total}",
   "teacher.attendance.export": "Экспорт в Excel",
   "teacher.attendance.exportFilename": "{course} посещаемость.xlsx",
+  "teacher.attendance.editHint": "Выберите ячейку, чтобы исправить посещаемость студента.",
+  "teacher.attendance.editing": "{student} — занятие №{n}",
+  "teacher.attendance.statusLabel": "Статус",
+  "teacher.attendance.save": "Сохранить",
+  "teacher.attendance.cancel": "Отмена",
 
   "status.present.label": "Присутствовал",
   "status.present.short": "✓",
@@ -109,5 +114,7 @@
   "server.codeExpired": "Срок действия этого кода истёк.",
   "server.courseNameTaken": "У вас уже есть курс с таким названием.",
   "server.forbidden": "У вас нет прав на это действие.",
-  "server.sessionExpired": "Сеанс истёк. Войдите снова."
+  "server.sessionExpired": "Сеанс истёк. Войдите снова.",
+  "server.studentNotFound": "Студент не найден.",
+  "server.invalidStatus": "Статус должен быть: присутствовал, опоздал, отсутствовал или уважительная причина."
 }

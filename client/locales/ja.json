@@ -71,6 +71,11 @@
   "teacher.attendance.attendedOf": "{attended}/{total}",
   "teacher.attendance.export": "Excelに出力",
   "teacher.attendance.exportFilename": "{course} 出席.xlsx",
+  "teacher.attendance.editHint": "セルを選択して学生の出席を修正できます。",
+  "teacher.attendance.editing": "{student} — 第{n}回",
+  "teacher.attendance.statusLabel": "状態",
+  "teacher.attendance.save": "保存",
+  "teacher.attendance.cancel": "キャンセル",
 
   "status.present.label": "出席",
   "status.present.short": "出",
@@ -104,5 +109,7 @@
   "server.codeExpired": "このコードは期限切れです。",
   "server.courseNameTaken": "同じ名前のコースがすでにあります。",
   "server.forbidden": "この操作を行う権限がありません。",
-  "server.sessionExpired": "セッションの有効期限が切れました。もう一度ログインしてください。"
+  "server.sessionExpired": "セッションの有効期限が切れました。もう一度ログインしてください。",
+  "server.studentNotFound": "学生が見つかりません。",
+  "server.invalidStatus": "状態は出席、遅刻、欠席、公欠のいずれかにしてください。"
 }

@@ -207,7 +207,7 @@ export async function renderTeacherDashboard(container) {
     try {
       await api.createCourse({ name: container.querySelector("#course-name").value, studentIds: selectedIds() });
       // re-render so the new course shows up in the list below
-      renderTeacherDashboard(container);
+      await renderTeacherDashboard(container);
     } catch (err) {
       showMessage(message, err.message);
     }

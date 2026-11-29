@@ -9,7 +9,9 @@ is slow and easy to fake, so the system replaces it with a short-lived code.
 - **Core functionality:** a teacher creates a course, enrolls students and starts a session. Starting
   a session generates a two-digit code that expires after a set time. Students confirm their attendance
   by entering the code. The teacher sees every student's status for each session and can export the
-  table to Excel (`.xlsx`). Students see only their own attendance.
+  table to Excel (`.xlsx`). Students see only their own attendance. A teacher can also correct a
+  student's status (present, late, absent or excused) in any session, including past ones, by
+  selecting the cell in the attendance table.
 - **Goals:** attendance that is fast to record and hard to fake, role-based access so students see only
   their own data, and an automated build/test/deploy pipeline (Jenkins + Docker) with at least 75% test
   coverage.
@@ -76,7 +78,7 @@ in Git. Every commit is built and tested automatically by the Jenkins pipeline d
 
 **Methodology.** The backend is verified with automated JUnit 5 tests in `server/src/test/`:
 
-- `ApiTest` (36 tests): end-to-end functional tests. They start the real Javalin server and call it
+- `ApiTest`: end-to-end functional tests. They start the real Javalin server and call it
   over HTTP with `java.net.http.HttpClient`. The database is an in-memory H2 instance in MariaDB mode,
   built from `src/test/resources/schema.sql` and emptied before each test. A controllable `TestClock`
   tests code expiry. The tests are grouped by feature:
@@ -84,6 +86,7 @@ in Git. Every commit is built and tested automatically by the Jenkins pipeline d
   - **courses:** creation, validation, visibility per role.
   - **attendance sessions:** code generation, enrollment and course checks, wrong codes, expiry, ending a session.
   - **attendance report:** per-student status, Excel export read back with fastexcel-reader, student sees only own row.
+  - **attendance corrections:** teacher changes a past status, `marked_at` handling, invalid statuses, role and enrollment checks.
   - **http:** CORS origins, security headers, database errors not leaked.
 - `ServerTest` (5 tests): base routes and the 404 response, run against a fake database connection.
 - `DatabaseTest` and `AppTest` (including parameterized cases): configuration defaults, connection handling and
@@ -294,6 +297,13 @@ All endpoints except register/login take `Authorization: Bearer <token>`. Errors
 | GET | `/api/sessions/{sessionId}` | teacher of that course |
 | POST | `/api/sessions/{sessionId}/end` | teacher of that course |
 | POST | `/api/sessions/{sessionId}/students/{studentId}/present` | teacher of that course (manual mark) |
+| POST | `/api/sessions/{sessionId}/students/{studentId}/status` | teacher of that course (correct a student's status in any session, including past ones) |
 | POST | `/api/courses/{courseId}/attendance/confirm` | student enrolled in that course |
+
+`POST .../status` takes `{"status": "present" | "late" | "absent" | "excused"}` and answers
+`{"sessionId", "studentId", "status"}`. It answers 400 for any other status, 404 if the session is not in one of
+the teacher's courses or the student is not actively enrolled in it, 403 for students and 401 without a token.
+Switching between present and late keeps the original confirmation time, and any other change records the time
+of the correction.
 
 Request and response shapes are documented in `client/js/api.js`.

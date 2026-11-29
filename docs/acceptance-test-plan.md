@@ -106,7 +106,7 @@ Priority: **C** critical · **H** high · **M** medium · **L** low.
 | AT-F-13 | S1 | H | Session ended or > 15 min old | Student enters the old code | "This code has expired." |
 | AT-F-14 | T2 | H | Active session | Teacher clicks "End session". A student enters the code | Status "Ended", button disabled. Student gets "This code has expired." |
 | AT-F-15 | T2 | H | Active session, student pending | Teacher clicks "Mark present" for the student | Badge becomes "Confirmed hh:mm". The attendance table shows present |
-| AT-F-16 | T3 | H | A past session with an absent student | Teacher changes the student's status to "Excused" | Status saved, and the table and export show "Excused". *Currently only "mark present" during the session view exists. This case is expected to fail until editing past attendance is built (backlog item)* |
+| AT-F-16 | T3 | H | A past session with an absent student | Teacher opens "View attendance", selects the student's cell for that session, chooses "Excused" and saves | Status saved, and the table and export show "Excused". Attended totals update immediately. A student not enrolled in the course, or a teacher of another course, is rejected (covered by `ApiTest`) |
 | AT-F-17 | T4 | C | Course with ≥ 2 sessions | Open "View attendance" | Table: rows = enrolled students, columns = sessions in order. Totals "x/y (z %)" match a manual count (present + late) |
 | AT-F-18 | T6 | H | AT-F-17 | Click "Export to Excel", open the file | File `<course> attendance.xlsx` opens. Same rows, columns, colored statuses, attended and % columns |
 | AT-F-19 | S2 | C | Student enrolled in the course | Student opens "View attendance" | Only their own sessions/statuses and "Attended x of y sessions (z %)" |
@@ -187,7 +187,7 @@ Run with at least 3 students and 1 teacher who haven't used the app before. Obse
 | --- | :-: | --- |
 | T1 Secure login | 6 | AT-F-01 |
 | T2 Digital attendance | 11 | AT-F-09, AT-F-10, AT-U-02 |
-| T3 Edit past attendance | 1 | – (expected to fail, feature pending) |
+| T3 Edit past attendance | 1 | AT-F-16 |
 | T4 Statistics | 4 | AT-F-17 |
 | T5 Manage courses & students | 6 | AT-F-05 |
 | T6 Excel export | 4 | – |
@@ -201,8 +201,7 @@ Run with at least 3 students and 1 teacher who haven't used the app before. Obse
 | Q3 Security | 7 | AT-F-20, AT-F-21 |
 | Q4 Usability | 11 | AT-U-01, AT-U-02 |
 
-Every requirement has at least one test. Requirement T3 is only partly built. Its test is kept so
-that it fails visibly until the feature is done.
+Every requirement has at least one test.
 
 ## 8. Defects and sign-off
 

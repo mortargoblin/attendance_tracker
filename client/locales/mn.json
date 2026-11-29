@@ -74,6 +74,11 @@
   "teacher.attendance.attendedOf": "{attended}/{total}",
   "teacher.attendance.export": "Excel рүү гаргах",
   "teacher.attendance.exportFilename": "{course} ирц.xlsx",
+  "teacher.attendance.editHint": "Оюутны ирцийг засахын тулд нүдийг сонгоно уу.",
+  "teacher.attendance.editing": "{student} — хуралдаан #{n}",
+  "teacher.attendance.statusLabel": "Төлөв",
+  "teacher.attendance.save": "Хадгалах",
+  "teacher.attendance.cancel": "Болих",
 
   "status.present.label": "Ирсэн",
   "status.present.short": "✓",
@@ -107,5 +112,7 @@
   "server.codeExpired": "Энэ кодын хугацаа дууссан байна.",
   "server.courseNameTaken": "Танд ийм нэртэй хичээл аль хэдийн байна.",
   "server.forbidden": "Танд үүнийг хийх эрх байхгүй.",
-  "server.sessionExpired": "Таны сешн дууссан байна. Дахин нэвтэрнэ үү."
+  "server.sessionExpired": "Таны сешн дууссан байна. Дахин нэвтэрнэ үү.",
+  "server.studentNotFound": "Оюутан олдсонгүй.",
+  "server.invalidStatus": "Төлөв нь ирсэн, хоцорсон, тасалсан эсвэл чөлөөтэй байх ёстой."
 }

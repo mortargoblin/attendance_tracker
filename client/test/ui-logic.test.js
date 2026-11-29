@@ -11,6 +11,7 @@ import { acceptLanguage } from "../js/api.js";
 import { setSession, getSession, getCurrentUser, clearSession } from "../js/store.js";
 import { normalizeCode } from "../js/pages/student-confirm.js";
 import { sessionState } from "../js/pages/teacher-session.js";
+import { withStatus } from "../js/pages/teacher-attendance.js";
 
 before(async () => {
   await initI18n();
@@ -123,3 +124,36 @@ describe("sessionState", () => {
     assert.equal(ended.line, t("teacher.session.ended"));
   });
 });
+
+describe("withStatus", () => {
+  const students = [
+    { id: 1, name: "Anni", statuses: ["present", "absent", "late"], attended: 2 },
+    { id: 2, name: "Sofia", statuses: ["absent", "absent", "excused"], attended: 0 },
+  ];
+
+  test("changes one cell and recalculates attended", () => {
+    const result = withStatus(students, 1, 2, "late");
+    assert.deepEqual(result[1].statuses, ["absent", "late", "excused"]);
+    assert.equal(result[1].attended, 1);
+  });
+
+  test("present and late count as attended, absent and excused do not", () => {
+    assert.equal(withStatus(students, 0, 1, "absent")[0].attended, 1);
+    assert.equal(withStatus(students, 2, 1, "excused")[0].attended, 1);
+    assert.equal(withStatus(students, 1, 1, "present")[0].attended, 3);
+  });
+
+  test("leaves other students and the input untouched", () => {
+    const result = withStatus(students, 0, 1, "absent");
+    assert.equal(result[1], students[1]);
+    assert.deepEqual(students[0].statuses, ["present", "absent", "late"]);
+    assert.equal(students[0].attended, 2);
+  });
+
+  test("unknown student changes nothing", () => {
+    assert.deepEqual(withStatus(students, 0, 99, "present"), students);
+  });
+});
+
+
+

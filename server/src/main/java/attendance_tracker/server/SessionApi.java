@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -46,6 +47,17 @@ final class SessionApi {
 
     record ConfirmResponse(String courseName, long confirmedAt, boolean alreadyConfirmed) {
     }
+
+    record StatusRequest(String status) {
+    }
+
+    record StatusDto(long sessionId, long studentId, String status) {
+    }
+
+    /** The statuses a teacher can set, as the API spells them (the database stores them upper case). */
+    static final Set<String> STATUSES = Set.of("present", "late", "absent", "excused");
+
+    static final String INVALID_STATUS = "Status must be present, late, absent or excused.";
 
     static final Duration CODE_TTL = Duration.ofMinutes(15);
 
@@ -146,6 +158,83 @@ final class SessionApi {
             }
             ctx.json(loadSession(c, sessionId, me.userId()));
         }
+    }
+
+    /**
+     * Teacher corrects one student's attendance for a session, including past ones: sets it to
+     * present, late, absent or excused. Works whether or not the student has a row yet.
+     */
+    void setStatus(Context ctx) throws SQLException {
+        Auth.Principal me = auth.require(ctx, "teacher");
+        long sessionId = server.pathId(ctx, "sessionId", "Session not found.");
+        long studentId = server.pathId(ctx, "studentId", "Student not found.");
+        StatusRequest req = server.body(ctx, StatusRequest.class);
+        String status = req.status() == null ? "" : req.status().trim().toLowerCase(Locale.ROOT);
+        if (!STATUSES.contains(status)) {
+            throw ApiError.badRequest(INVALID_STATUS);
+        }
+        try (Connection c = db.open()) {
+            SessionDto session = loadSession(c, sessionId, me.userId());
+            boolean enrolled = CourseApi.enrolledStudents(c, session.courseId()).stream().anyMatch(s -> s.id() == studentId);
+            if (!enrolled) {
+                throw ApiError.notFound("Student not found.");
+            }
+            writeStatus(c, sessionId, studentId, status.toUpperCase(Locale.ROOT), now());
+            ctx.json(new StatusDto(sessionId, studentId, status));
+        }
+    }
+
+    /**
+     * Updates the student's row, or inserts one. marked_at only moves when the student goes between
+     * attending (present/late) and not, so switching present to late keeps the original confirm time.
+     */
+    private static void writeStatus(Connection c, long sessionId, long studentId, String status, LocalDateTime now) throws SQLException {
+        String current = null;
+        try (PreparedStatement ps = c.prepareStatement("SELECT status FROM attendances WHERE session_id = ? AND student_id = ?")) {
+            ps.setLong(1, sessionId);
+            ps.setLong(2, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    current = rs.getString(1);
+                }
+            }
+        }
+        if (current != null) {
+            updateStatus(c, sessionId, studentId, status, now, isAttending(current) == isAttending(status));
+            return;
+        }
+        String insert = "INSERT INTO attendances (session_id, student_id, status, marked_at, marked_via) VALUES (?, ?, ?, ?, 'TEACHER')";
+        try (PreparedStatement ps = c.prepareStatement(insert)) {
+            ps.setLong(1, sessionId);
+            ps.setLong(2, studentId);
+            ps.setString(3, status);
+            ps.setObject(4, now);
+            ps.executeUpdate();
+        } catch (SQLIntegrityConstraintViolationException e) {
+            // inserted by a concurrent request; overwrite that row
+            updateStatus(c, sessionId, studentId, status, now, false);
+        }
+    }
+
+    private static void updateStatus(Connection c, long sessionId, long studentId, String status, LocalDateTime now,
+                                     boolean keepMarkedAt) throws SQLException {
+        String sql = keepMarkedAt
+                ? "UPDATE attendances SET status = ?, marked_via = 'TEACHER' WHERE session_id = ? AND student_id = ?"
+                : "UPDATE attendances SET status = ?, marked_via = 'TEACHER', marked_at = ? WHERE session_id = ? AND student_id = ?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            int i = 1;
+            ps.setString(i++, status);
+            if (!keepMarkedAt) {
+                ps.setObject(i++, now);
+            }
+            ps.setLong(i++, sessionId);
+            ps.setLong(i, studentId);
+            ps.executeUpdate();
+        }
+    }
+
+    private static boolean isAttending(String status) {
+        return status.equals("PRESENT") || status.equals("LATE");
     }
 
     void confirm(Context ctx) throws SQLException {

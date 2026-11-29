@@ -38,6 +38,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Drives the REST API over HTTP against an in-memory H2 database built from src/test/resources/schema.sql. */
@@ -748,6 +749,141 @@ class ApiTest {
         void fileNamesAreAscii() {
             assertEquals("OTP-attendance.xlsx", AttendanceApi.fileName("OTP"));
             assertEquals("course-attendance.xlsx", AttendanceApi.fileName("??"));
+        }
+
+        private Res setStatus(String token, long sessionId, long studentId, Object body) throws Exception {
+            return post("/api/sessions/" + sessionId + "/students/" + studentId + "/status", token, body);
+        }
+
+        private String statusesOf(User student) throws Exception {
+            JsonNode students = get("/api/courses/" + courseId + "/attendance", teacher.token()).body().get("students");
+            for (JsonNode s : students) {
+                if (s.get("id").asLong() == student.id()) {
+                    return s.get("statuses").toString();
+                }
+            }
+            throw new AssertionError("student not in report");
+        }
+
+        private String markedAt(long sessionId, User student) throws SQLException {
+            return sqlString("SELECT marked_at FROM attendances WHERE session_id = " + sessionId + " AND student_id = " + student.id());
+        }
+
+        @Test
+        void correctsAnAbsenceInAPastSession() throws Exception {
+            long first = session(anni);
+            long second = session(anni, sofia);
+            assertEquals("[\"absent\",\"present\"]", statusesOf(sofia));
+
+            Res res = setStatus(teacher.token(), first, sofia.id(), Map.of("status", "late"));
+
+            assertEquals(200, res.status(), res.body().toString());
+            assertEquals(first, res.body().get("sessionId").asLong());
+            assertEquals(sofia.id(), res.body().get("studentId").asLong());
+            assertEquals("late", res.body().get("status").asText());
+            assertEquals("[\"late\",\"present\"]", statusesOf(sofia));
+            assertEquals("[\"present\",\"present\"]", statusesOf(anni));
+            assertEquals("TEACHER", sqlString("SELECT marked_via FROM attendances WHERE session_id = " + first + " AND student_id = " + sofia.id()));
+            assertEquals("1", sqlString("SELECT COUNT(*) FROM attendances WHERE session_id = " + first + " AND student_id = " + sofia.id()));
+            assertEquals(2, get("/api/courses/" + courseId + "/attendance", teacher.token()).body().get("students").get(1).get("attended").asInt());
+            assertEquals(2, get("/api/sessions/" + second, teacher.token()).body().get("confirmations").size());
+        }
+
+        @Test
+        void correctsAWrongPresentMark() throws Exception {
+            long first = session(anni, sofia);
+
+            assertEquals(200, setStatus(teacher.token(), first, anni.id(), Map.of("status", "absent")).status());
+            assertEquals("[\"absent\"]", statusesOf(anni));
+            assertEquals("[\"present\"]", statusesOf(sofia));
+            assertEquals(1, get("/api/sessions/" + first, teacher.token()).body().get("confirmations").size());
+
+            assertEquals(200, setStatus(teacher.token(), first, anni.id(), Map.of("status", "excused")).status());
+            assertEquals("[\"excused\"]", statusesOf(anni));
+            assertEquals(0, get("/api/courses/" + courseId + "/attendance", teacher.token()).body().get("students").get(0).get("attended").asInt());
+        }
+
+        @Test
+        void keepsTheConfirmTimeWhileStillAttending() throws Exception {
+            long first = session(anni);
+            String confirmed = markedAt(first, anni);
+            clock.advance(Duration.ofMinutes(30));
+
+            setStatus(teacher.token(), first, anni.id(), Map.of("status", "late"));
+            assertEquals(confirmed, markedAt(first, anni));
+
+            setStatus(teacher.token(), first, anni.id(), Map.of("status", "absent"));
+            assertNotEquals(confirmed, markedAt(first, anni), "marked_at should move when the student stops attending");
+            String absentSince = markedAt(first, anni);
+            clock.advance(Duration.ofMinutes(30));
+
+            setStatus(teacher.token(), first, anni.id(), Map.of("status", "present"));
+            assertNotEquals(absentSince, markedAt(first, anni), "marked_at should move when the student starts attending");
+        }
+
+        @Test
+        void statusIsCaseInsensitiveAndTrimmed() throws Exception {
+            long first = session();
+
+            Res res = setStatus(teacher.token(), first, anni.id(), Map.of("status", "  EXCUSED "));
+
+            assertEquals(200, res.status(), res.body().toString());
+            assertEquals("excused", res.body().get("status").asText());
+            assertEquals("[\"excused\"]", statusesOf(anni));
+        }
+
+        @Test
+        void rejectsInvalidStatusesWithoutChangingAnything() throws Exception {
+            long first = session(anni);
+
+            for (Object body : new Object[]{Map.of("status", "sleeping"), Map.of("status", ""), Map.of("status", "PRESENT'; --"),
+                    Map.of("other", "present"), "[]"}) {
+                Res res = setStatus(teacher.token(), first, anni.id(), body);
+                assertEquals(400, res.status(), String.valueOf(body));
+            }
+            assertEquals("Status must be present, late, absent or excused.",
+                    setStatus(teacher.token(), first, anni.id(), Map.of("status", "sleeping")).error());
+            assertEquals(400, setStatus(teacher.token(), first, anni.id(), "not json").status());
+            assertEquals("[\"present\"]", statusesOf(anni));
+        }
+
+        @Test
+        void onlyTheCourseTeacherCanCorrectAttendance() throws Exception {
+            long first = session(anni);
+            User other = user("Mikko", "mikko@example.edu", "teacher");
+            Map<String, String> absent = Map.of("status", "absent");
+
+            assertEquals(404, setStatus(other.token(), first, anni.id(), absent).status());
+            assertEquals("Session not found.", setStatus(other.token(), first, anni.id(), absent).error());
+            assertEquals(403, setStatus(anni.token(), first, anni.id(), absent).status());
+            assertEquals(401, setStatus(null, first, anni.id(), absent).status());
+            assertEquals("[\"present\"]", statusesOf(anni));
+        }
+
+        @Test
+        void studentMustBeEnrolledInTheSessionsCourse() throws Exception {
+            long first = session(anni);
+            User outsider = user("Pekka", "pekka@example.edu", "student");
+            Map<String, String> present = Map.of("status", "present");
+
+            Res notEnrolled = setStatus(teacher.token(), first, outsider.id(), present);
+            assertEquals(404, notEnrolled.status());
+            assertEquals("Student not found.", notEnrolled.error());
+            assertEquals(404, setStatus(teacher.token(), first, teacher.id(), present).status());
+            assertEquals(404, setStatus(teacher.token(), first, 9999, present).status());
+            assertEquals("0", sqlString("SELECT COUNT(*) FROM attendances WHERE student_id = " + outsider.id()));
+
+            sql("UPDATE enrollments SET status = 'DROPPED' WHERE student_id = " + sofia.id());
+            assertEquals(404, setStatus(teacher.token(), first, sofia.id(), present).status());
+        }
+
+        @Test
+        void unknownSessionsAndMalformedIds() throws Exception {
+            Map<String, String> present = Map.of("status", "present");
+
+            assertEquals(404, setStatus(teacher.token(), 9999, anni.id(), present).status());
+            assertEquals(404, post("/api/sessions/abc/students/" + anni.id() + "/status", teacher.token(), present).status());
+            assertEquals(404, post("/api/sessions/1/students/abc/status", teacher.token(), present).status());
         }
     }
 

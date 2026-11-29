@@ -175,6 +175,8 @@ const SERVER_ERRORS = {
   "Password is too long.": "server.passwordTooLong",
   "Role must be student or teacher.": "server.invalidRole",
   "Session not found.": "server.sessionNotFound",
+  "Status must be present, late, absent or excused.": "server.invalidStatus",
+  "Student not found.": "server.studentNotFound",
   "That code doesn't match an active session for this course.": "server.codeNoMatch",
   "The request body is not valid JSON.": "server.invalidJson",
   "This code has expired.": "server.codeExpired",

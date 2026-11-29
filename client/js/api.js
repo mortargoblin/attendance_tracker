@@ -203,3 +203,12 @@ export async function endSession(sessionId) {
 export async function markStudentPresent(sessionId, studentId) {
   return request("POST", `/api/sessions/${encodeURIComponent(sessionId)}/students/${encodeURIComponent(studentId)}/present`);
 }
+
+// teacher corrects a student's attendance in any session of their course,
+// including past ones. status is "present" | "late" | "absent" | "excused".
+// returns { sessionId, studentId, status }.
+// throws "Session not found.", "Student not found." (not enrolled) or
+// "Status must be present, late, absent or excused.".
+export async function setAttendanceStatus(sessionId, studentId, status) {
+  return request("POST", `/api/sessions/${encodeURIComponent(sessionId)}/students/${encodeURIComponent(studentId)}/status`, { status });
+}

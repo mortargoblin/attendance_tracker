@@ -74,6 +74,11 @@
   "teacher.attendance.attendedOf": "{attended} از {total}",
   "teacher.attendance.export": "خروجی اکسل",
   "teacher.attendance.exportFilename": "حضور و غیاب {course}.xlsx",
+  "teacher.attendance.editHint": "برای اصلاح حضور و غیاب یک دانشجو، روی خانه‌ای کلیک کنید.",
+  "teacher.attendance.editing": "{student} — جلسهٔ {n}",
+  "teacher.attendance.statusLabel": "وضعیت",
+  "teacher.attendance.save": "ذخیره",
+  "teacher.attendance.cancel": "انصراف",
 
   "status.present.label": "حاضر",
   "status.present.short": "ح",
@@ -107,5 +112,7 @@
   "server.codeExpired": "این کد منقضی شده است.",
   "server.courseNameTaken": "شما از قبل درسی با این نام دارید.",
   "server.forbidden": "اجازهٔ انجام این کار را ندارید.",
-  "server.sessionExpired": "نشست شما منقضی شده است. لطفاً دوباره وارد شوید."
+  "server.sessionExpired": "نشست شما منقضی شده است. لطفاً دوباره وارد شوید.",
+  "server.studentNotFound": "دانشجو پیدا نشد.",
+  "server.invalidStatus": "وضعیت باید حاضر، تأخیر، غایب یا غیبت موجه باشد."
 }

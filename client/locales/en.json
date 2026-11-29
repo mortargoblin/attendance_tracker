@@ -74,6 +74,11 @@
   "teacher.attendance.attendedOf": "{attended}/{total}",
   "teacher.attendance.export": "Export to Excel",
   "teacher.attendance.exportFilename": "{course} attendance.xlsx",
+  "teacher.attendance.editHint": "Select a cell to correct a student's attendance.",
+  "teacher.attendance.editing": "{student} — session #{n}",
+  "teacher.attendance.statusLabel": "Status",
+  "teacher.attendance.save": "Save",
+  "teacher.attendance.cancel": "Cancel",
 
   "status.present.label": "Present",
   "status.present.short": "✓",
@@ -107,5 +112,9 @@
   "server.codeExpired": "This code has expired.",
   "server.courseNameTaken": "You already have a course with that name.",
   "server.forbidden": "You don't have permission to do that.",
-  "server.sessionExpired": "Your session has expired. Please log in again."
+  "server.sessionExpired": "Your session has expired. Please log in again.",
+  "server.studentNotFound": "Student not found.",
+  "server.invalidStatus": "Status must be present, late, absent or excused.",
+  "server.studentNotFound": "Student not found.",
+  "server.invalidStatus": "Status must be present, late, absent or excused."
 }

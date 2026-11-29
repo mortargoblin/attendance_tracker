@@ -8,7 +8,9 @@
     "build:css": "tailwindcss -i ./src/input.css -o ./css/output.css --minify",
     "watch:css": "tailwindcss -i ./src/input.css -o ./css/output.css --watch",
     "serve": "npx --yes serve . -l tcp://127.0.0.1:1337",
-    "test": "node --test \"test/*.test.js\"",
+    "pretest": "node -e \"import('node:fs').then(f=>f.mkdirSync('coverage',{recursive:true}))\"",
+    "test": "node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/*.test.js\"",
+    "test:sonar": "npm test && node scripts/fix-lcov.mjs",
     "lint": "npx --yes eslint@9 ."
   },
   "devDependencies": {

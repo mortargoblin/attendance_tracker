@@ -88,6 +88,7 @@ public final class server {
         app.post("/api/sessions/{sessionId}/end", sessionApi::end);
         app.post("/api/courses/{courseId}/attendance/confirm", sessionApi::confirm);
         app.post("/api/sessions/{sessionId}/students/{studentId}/present", sessionApi::markManually);
+        app.post("/api/sessions/{sessionId}/students/{studentId}/status", sessionApi::setStatus);
 
         return app;
     }
