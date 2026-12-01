@@ -70,7 +70,7 @@ Browser (client/)  --HTTP/JSON-->  REST API (server/, Javalin)  --JDBC-->  Maria
 **Development process.** We worked in Scrum sprints. The vision and backlog are in
 `Documents/productvision.docx` and `Documents/InitialProductBacklog.docx`, and each sprint ended with a
 review (`Documents/sprint1review.docx`, `spint2review.pdf`, `sprint3review.pdf`, `sprint5review.docx`,
-[`docs/sprint6-report.md`](docs/sprint6-report.md)). The acceptance test plan is in
+[`docs/sprint6-report.md`](docs/sprint6-report.md), [`docs/sprint7-report.md`](docs/sprint7-report.md)). The acceptance test plan is in
 [`docs/acceptance-test-plan.md`](docs/acceptance-test-plan.md). Work was version-controlled
 in Git. Every commit is built and tested automatically by the Jenkins pipeline described below.
 
