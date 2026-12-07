@@ -2,14 +2,17 @@
 
 Base URL: `http://localhost:3000`. All endpoints except register and login require
 `Authorization: Bearer <token>` (the token is returned by login). Errors have the form
-`{"error": "message"}`. The client sends the UI language as `Accept-Language` on every request.
+`{"error": "message"}` in English, and the client translates known messages. Tokens expire after 12
+hours. The client sends the UI language as `Accept-Language`, but the server ignores it for now.
 
 | Method | Path | Who |
 | --- | --- | --- |
-| POST | `/api/auth/register` | anyone |
+| GET | `/` | anyone (health check, answers `{"working": "well"}`) |
+| GET | `/db_test` | anyone (database health check, answers `{"db_test": "ok"}`) |
+| POST | `/api/auth/register` | anyone (body `name`, `email`, `password`, `role`: `student` or `teacher`) |
 | POST | `/api/auth/login` | anyone |
 | POST | `/api/auth/logout` | logged in |
-| GET | `/api/students` | teacher |
+| GET | `/api/students` | teacher. Optional `q` filters by name or email, and `limit` caps the result (up to the server's maximum) |
 | GET | `/api/courses` | teacher, student |
 | POST | `/api/courses` | teacher |
 | GET | `/api/courses/{courseId}` | teacher of that course |
