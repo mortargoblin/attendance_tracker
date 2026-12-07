@@ -357,7 +357,7 @@ There is no `/k8s` directory, because Kubernetes was not used.
 | **Sampo Westman** | Project management and DevOps: Jenkins CI integration, localization overview, SonarQube fixes and refactoring, edit-attendance feature and its tests |
 | **Aaro Saarinen** | Frontend developer and QA: client UI, code clean-up, acceptance test plan, database localization, architecture diagrams, user stories |
 
-**Course:** *&lt;course name&gt;*, Autumn 2026
+Course:*Ohjelmistotuotantoprojekti 2 TX00EY30-3012*, Autumn 2026
 
 ## License
 
