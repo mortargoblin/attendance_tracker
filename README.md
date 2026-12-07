@@ -1,309 +1,356 @@
 # Attendance Tracker
 
-## Project overview & objectives
+## 1. Project Title & Overview
 
-Attendance Tracker is a web application for recording lecture attendance. Taking attendance by hand
-is slow and easy to fake, so the system replaces it with a short-lived code.
+**Attendance Tracker** is a web application for recording lecture attendance. Taking attendance on
+paper is slow, the sheets get lost, and it is easy to sign for someone else. In Attendance Tracker the
+teacher starts a session that shows a short-lived two-digit code, and students confirm their attendance
+by entering it. **Target users** are teachers, who manage courses and attendance records, and students,
+who confirm and follow their own attendance. The system is built with a **Java 21 / Javalin** REST API,
+a **MariaDB** database and a **vanilla JavaScript + Tailwind CSS** single-page client. Delivery uses
+**Maven, JUnit 5, JaCoCo, Jenkins, Docker and SonarQube**. The project ran for **8 sprints × 2 weeks
+(16 weeks, August–December 2026)**.
 
-- **Users:** teachers and students. The schema also has an `ADMIN` role reserved for future use.
-- **Core functionality:** a teacher creates a course, enrolls students and starts a session. Starting
-  a session generates a two-digit code that expires after a set time. Students confirm their attendance
-  by entering the code. The teacher sees every student's status for each session and can export the
-  table to Excel (`.xlsx`). Students see only their own attendance. A teacher can also correct a
-  student's status (present, late, absent or excused) in any session, including past ones, by
-  selecting the cell in the attendance table.
-- **Goals:** attendance that is fast to record and hard to fake, role-based access so students see only
-  their own data, and an automated build/test/deploy pipeline (Jenkins + Docker) with at least 75% test
-  coverage.
-
-## Technology stack & dependencies
-
-Technology stack: Java, Javalin, MariaDB
-Reasoning behind the technologies: We chose to use the technologies that the lecturer support
-
-| Area | Technology / version |
+| Area | Technology |
 | --- | --- |
-| Runtime | JDK 21 (LTS), Node.js (for serving the frontend) |
-| Build | Maven 3.9 via the checked-in Maven Wrapper (`mvnw`) |
-| Backend | Javalin 6.7.0 (embedded Jetty), Jackson 2.19.0, SLF4J 2.0.17, bcrypt 0.10.2, FastExcel 0.20.2 |
-| Database | MariaDB 11 (JDBC driver `mariadb-java-client` 3.5.3) |
-| Frontend | Vanilla JavaScript (ES modules, hash router), Tailwind CSS 4, `serve` |
-| Testing | JUnit 5.12.2, H2 2.3.232 (in-memory, `MODE=MariaDB`), fastexcel-reader, JaCoCo 0.8.13 |
-| CI/CD & deployment | Jenkins (declarative `Jenkinsfile`), Docker (multi-stage `server/Dockerfile`), Docker Compose |
-| Localization | ECMAScript `Intl` API + a small custom `t()` lookup with JSON files per language (no library). UI in English, Finnish, Farsi (RTL), Japanese, Russian and Mongolian, see [`client/LOCALIZATION.md`](client/LOCALIZATION.md). Database: utf8mb4 + translation tables, see [Database localization](#database-localization). |
-| Client quality | `node --test` unit tests, ESLint 9 (`client/eslint.config.js`) |
+| Backend | Java 21, Javalin 6.7 (embedded Jetty), Jackson, bcrypt, FastExcel |
+| Database | MariaDB 11 (`utf8mb4`), JDBC driver `mariadb-java-client` |
+| Frontend | Vanilla JavaScript (ES modules, hash router), Tailwind CSS 4, `Intl` API |
+| Testing | JUnit 5, H2 (in-memory, MariaDB mode), JaCoCo, Node.js test runner, ESLint 9 |
+| CI/CD and quality | Jenkins, Docker and Docker Compose, SonarQube, PMD |
 
-## Design & development methodology
+## 2. Product Vision
 
-**Architecture.** A layered client–server architecture:
+**Vision statement.** *Recording attendance should take seconds instead of minutes, be hard to fake,
+and leave teachers with reliable, correctable records instead of paper sheets.*
+The full vision is in [`Documents/productvision.docx`](Documents/productvision.docx).
 
-```
-Browser (client/)  --HTTP/JSON-->  REST API (server/, Javalin)  --JDBC-->  MariaDB
-```
+**Main goals**
 
-- **Presentation layer:** `client/` is a single-page app. `router.js` maps hash routes to page
-  modules in `js/pages/` and guards each route by role. `store.js` keeps the session token, and
-  `api.js` wraps every backend call.
-- **API / application layer:** `server.java` creates the Javalin app and registers one handler class
-  per resource: `AuthApi`, `CourseApi`, `SessionApi` and `AttendanceApi`. Cross-cutting concerns live in
-  their own classes: `Auth` handles bearer-token authentication and role checks, `Passwords` handles
-  bcrypt hashing, and `ApiError` produces uniform JSON errors. CORS and the security headers are set in
-  `server.java`.
-- **Data layer:** `Database` builds a MariaDB connection pool from environment variables. Handlers get
-  connections through a `ConnectionSource` interface (dependency injection). The same interface lets
-  the tests swap in H2 or a fake connection. A `Clock` is injected as well, so tests can control code
-  expiry.
+- Replace manual attendance sheets with a fast digital check-in during the lecture.
+- Make attendance hard to fake by using a code that is shown only in class and expires.
+- Give teachers statistics to spot absences, and the ability to correct records afterwards.
+- Enforce role-based access: students see only their own data.
+- Deliver through an automated build, test and container pipeline with at least 75 % test coverage.
 
-**UML and ER design.** All diagrams are in [`docs/diagrams/`](docs/diagrams/) (PlantUML source + PNG/SVG):
-[ER diagram](docs/diagrams/er-diagram.png), [class diagram](docs/diagrams/class-diagram.png),
-[component/deployment diagram](docs/diagrams/component-diagram.png),
-[sequence diagram](docs/diagrams/sequence-confirm-attendance.png) and the
-[use case diagram](docs/diagrams/use-case-diagram.png).
-- ER model, implemented in `attendance_tracker_v2.sql` (+ `database_localization.sql`, see below):
-  - `users` (role: STUDENT/TEACHER/ADMIN), with one teacher per course: `users 1–N courses`.
-  - `courses 1–N sessions`. `sessions` is a weak entity, keyed by `(course_id, seq_no)`.
-  - `users N–M courses` through `enrollments`.
-  - `users N–M sessions` through `attendances` (status PRESENT/LATE/ABSENT/EXCUSED).
-  - Foreign keys, unique keys and `CHECK` constraints enforce integrity in the database itself.
-  - Localization: `languages 1–N course_translations / session_translations / enum_translations`.
+**Key features**
 
-**Development process.** We worked in Scrum sprints. The vision and backlog are in
-`Documents/productvision.docx` and `Documents/InitialProductBacklog.docx`, and each sprint ended with a
-review (`Documents/sprint1review.docx`, `spint2review.pdf`, `sprint3review.pdf`, `sprint5review.docx`,
-[`docs/sprint6-report.md`](docs/sprint6-report.md), [`docs/sprint7-report.md`](docs/sprint7-report.md)). The acceptance test plan is in
-[`docs/acceptance-test-plan.md`](docs/acceptance-test-plan.md). Work was version-controlled
-in Git. Every commit is built and tested automatically by the Jenkins pipeline described below.
+- Registration and login for teachers and students (bcrypt-hashed passwords, bearer tokens).
+- Course creation and student enrollment, with search for large courses.
+- Attendance sessions with a two-digit code and a 15-minute countdown. The teacher sees confirmations
+  live and can end the session early.
+- Manual marking, and correction of any past status (present, late, absent or excused).
+- Course attendance table with per-student totals and percentages, exportable to Excel (`.xlsx`).
+- A student view of the student's own attendance per course.
+- UI in six languages (English, Finnish, Farsi with right-to-left layout, Japanese, Russian and
+  Mongolian), with multilingual data in the database.
 
-## Functional testing
+**Definition of success.** The project is complete when every user story in the
+[initial product backlog](Documents/InitialProductBacklog.docx) is implemented and passes its acceptance
+criteria in the [acceptance test plan](docs/acceptance-test-plan.md), the automated tests pass with
+line and branch coverage of at least 75 %, the SonarQube quality gate passes, and the whole system can
+be started reproducibly with Docker by following this README.
 
-**Methodology.** The backend is verified with automated JUnit 5 tests in `server/src/test/`:
+## 3. Project Plan & Sprint Structure
 
-- `ApiTest`: end-to-end functional tests. They start the real Javalin server and call it
-  over HTTP with `java.net.http.HttpClient`. The database is an in-memory H2 instance in MariaDB mode,
-  built from `src/test/resources/schema.sql` and emptied before each test. A controllable `TestClock`
-  tests code expiry. The tests are grouped by feature:
-  - **auth:** register, login, logout, duplicate/invalid input, bad or expired tokens.
-  - **courses:** creation, validation, visibility per role.
-  - **attendance sessions:** code generation, enrollment and course checks, wrong codes, expiry, ending a session.
-  - **attendance report:** per-student status, Excel export read back with fastexcel-reader, student sees only own row.
-  - **attendance corrections:** teacher changes a past status, `marked_at` handling, invalid statuses, role and enrollment checks.
-  - **http:** CORS origins, security headers, database errors not leaked.
-- `ServerTest` (5 tests): base routes and the 404 response, run against a fake database connection.
-- `DatabaseTest` and `AppTest` (including parameterized cases): configuration defaults, connection handling and
-  port parsing.
+**Methodology.** The team used **Scrum**. Each sprint started with planning, where the sprint goal was
+set and tasks were divided between the three members. It ended with a sprint review report and a short
+retrospective. The product and sprint backlogs were kept on a **Trello** board, and all code and
+documentation were version-controlled in Git on GitHub. From Sprint 3 onwards, every commit was built
+and tested by Jenkins.
 
-The client has its own unit tests in `client/test/`, run with Node's built-in test runner (`cd client && npm test`,
-no dependencies): i18n (plural rules, placeholders, locale digits, server error translation), consistency
-of every `locales/*.json` file with English, the routing/role rules, and the page logic that has no DOM.
-`npm run lint` runs ESLint with the rules in `client/eslint.config.js`.
+**Sprint length.** 2 weeks. 8 sprints in total.
 
-**Evidence.** `./mvnw clean verify` runs the whole suite. It writes JUnit reports to
-`server/target/surefire-reports/` and a JaCoCo coverage report to
-`server/target/site/jacoco/index.html`. The build fails if line or branch coverage falls below 75%.
-Jenkins runs the same command on every new commit and publishes the test results and coverage
-trend for each build (see *CI/CD with Jenkins*). Each sprint's features were also tested by hand in the
-browser and demonstrated in the sprint reviews.
-
-## Static code analysis
-
-The code is analysed with **SonarQube** and **SonarScanner**. **PMD** (Java) and **ESLint**
-(JavaScript) provide per-method complexity and length metrics. The full Sprint 6 Statistical Code
-Review Report has the metrics, charts, SonarQube screenshots, triaged issues and refactoring
-recommendations: [`docs/code-review/README.md`](docs/code-review/README.md).
-
-Latest results (17 Nov 2026): quality gate **passed**, 2,045 lines of code, 0 % duplication,
-10 open issues (5 bugs, 2 vulnerabilities that were reviewed as false positive / safe, 3 code
-smells), 1 Java method over a cyclomatic complexity of 10.
-
-Run it locally:
-
-```
-docker compose -f docker-compose.sonar.yml up -d          # SonarQube on http://localhost:9000
-cd server && ./mvnw clean verify pmd:pmd pmd:cpd dependency:copy-dependencies -DincludeScope=test && cd ..
-docker run --rm -e SONAR_HOST_URL=http://host.docker.internal:9000 -e SONAR_TOKEN=<token> -v "$(pwd):/usr/src" sonarsource/sonar-scanner-cli
-```
-
-- `sonar-project.properties`: scanner settings (sources, compiled classes, JaCoCo coverage report).
-- `server/config/pmd-metrics.xml`: PMD ruleset that reports complexity and size for every method.
-  It is not bound to the build, so it never fails `mvnw verify`.
-- `docs/code-review/scripts/collect_metrics.py`: turns the PMD, ESLint and SonarQube output into
-  the report's tables and charts.
-
-## Running locally
-
-Prerequisites: JDK 21+, Node.js, and MariaDB (or Docker; see below). On Windows, `start.bat`
-builds the backend and starts both the backend and the frontend in one step.
-
-1. Load `attendance_tracker_v2.sql`, then `database_localization.sql` (and optionally `demo_data.sql`) into MariaDB.
-2. Start the backend from `server/`: `./mvnw package` then `java -jar target/attendance-tracker-server.jar`.
-   Environment variables: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `PORT` (default 3000) and
-   `CORS_ORIGINS` (comma separated frontend origins, default `http://127.0.0.1:1337,http://localhost:1337`).
-3. Serve the frontend from `client/`: `npm run serve`, then open http://127.0.0.1:1337.
-4. Run the tests and coverage check from `server/`: `./mvnw clean verify`. This needs no database.
-
-The sample users in the SQL file have placeholder password hashes, so register new accounts to log in.
-
-## Running with Docker
-
-The backend ships with a multi-stage `server/Dockerfile` (Maven build stage + slim JRE runtime
-stage) and a `docker-compose.yml` that also spins up MariaDB and loads `attendance_tracker_v2.sql`
-automatically.
-
-```
-docker compose up -d --build
-```
-
-This starts:
-- `db` — MariaDB 11 (utf8mb4), seeded from `attendance_tracker_v2.sql`, `database_localization.sql` and
-  `demo_data.sql`, exposed on host port `3307`.
-- `server` — the Javalin backend built from `server/Dockerfile`, exposed on host port `3000`.
-
-Then serve the frontend as usual (`cd client && npm run serve`) and open http://127.0.0.1:1337.
-
-Stop everything with `docker compose down` (add `-v` to also drop the database volume).
-
-To build just the server image (e.g. for the Jenkins pipeline):
-
-```
-docker build -t attendance-tracker-server:latest server
-```
-
-## CI/CD with Jenkins
-
-The root `Jenkinsfile` defines a declarative pipeline with these stages:
-
-1. **Checkout** — pulls the latest commit from the configured Git repository.
-2. **Build** — `mvnw clean compile` in `server/`.
-3. **Unit Tests** — `mvnw test`, results published via the JUnit plugin.
-4. **Code Coverage** — `mvnw verify` runs the JaCoCo `report`/`check` goals already configured in
-   `server/pom.xml`; results are recorded with the **JaCoCo plugin**'s `jacoco` step (trend graph
-   + per-build report under the build's sidebar), and the HTML report directory is archived as a
-   build artifact. The build fails if line/branch coverage drops below 75%.
-5. **Package** — builds the runnable fat jar and archives it.
-6. **Docker Build** — builds the `attendance-tracker-server` image from `server/Dockerfile`.
-
-The pipeline uses `isUnix()` to run `sh ./mvnw ...` on Linux/macOS agents and `bat mvnw.cmd ...`
-on Windows agents, so it works either way without needing Maven installed separately on the agent
-(it uses the checked-in Maven Wrapper).
-
-### Setting up the Jenkins job
-
-1. Install the required Jenkins plugins: **Pipeline**, **Git**, **JUnit**, **JaCoCo plugin**.
-   (The pipeline uses the JaCoCo plugin's own `jacoco` step rather than the newer Coverage
-   plugin's `recordCoverage` or the HTML Publisher plugin, so it works on a minimal Jenkins
-   install — no extra reporting plugins required.)
-2. Under *Manage Jenkins → Tools*, configure:
-   - a JDK installation named `jdk21` (Java 21)
-   - a Maven installation named `maven3`
-   (or edit the `tools {}` block in the `Jenkinsfile` to match names already on your instance).
-3. The **Docker Build** stage checks whether the `docker` CLI is on `PATH` before running; if
-   it isn't found, the stage logs a warning and skips instead of failing the whole pipeline.
-   To make it actually build the image:
-   - Install Docker Desktop on the machine running the Jenkins agent.
-   - If Jenkins runs as a Windows **service** (e.g. under `LocalSystem` or a service account),
-     that service's `PATH` usually does *not* include `C:\Program Files\Docker\Docker\resources\bin`
-     even if your own user account can run `docker` in a terminal. Either add that folder to the
-     **System** `PATH` environment variable (not just the user `PATH`) and restart the Jenkins
-     service, or configure the Jenkins service to run as a user account that has Docker Desktop
-     set up, then restart the service so it picks up the new PATH.
-4. Create a new **Pipeline** job (or a **Multibranch Pipeline** to build every branch/PR
-   automatically), point it at this repository, and set the pipeline definition to
-   *Pipeline script from SCM* using the `Jenkinsfile` at the repo root.
-5. Set up automatic builds on new commits/releases — pick one:
-
-   **Option A — SCM polling (simplest, works for a Jenkins running on your own machine with no
-   public URL). This is already enabled in the `Jenkinsfile`'s `triggers {}` block
-   (`pollSCM('H/2 * * * *')`):**
-   - Jenkins checks the repo every 2 minutes and only actually starts a build if there are new
-     commits — so pushing a commit, or tagging/publishing a new version, triggers a build within
-     a couple of minutes without needing Jenkins to be reachable from the internet.
-   - The **first** time you create the Pipeline job in Jenkins, this trigger only takes effect
-     after the first successful build (Jenkins needs to run the `Jenkinsfile` once to discover
-     the `triggers {}` block). So click *Build Now* once manually after creating the job.
-
-   **Option B — GitHub webhook (instant trigger, needs Jenkins reachable from the internet):**
-   1. Install the **GitHub** plugin in Jenkins (Manage Jenkins → Plugins).
-   2. In the job configuration, under *Build Triggers*, tick **"GitHub hook trigger for GITScm
-      polling"**.
-   3. Make sure Jenkins is reachable from GitHub's servers at some public URL — if Jenkins runs
-      on your local machine, expose it first (e.g. `ngrok http 8080`, or port-forward + a domain).
-   4. In the GitHub repo → *Settings → Webhooks → Add webhook*, set:
-      - Payload URL: `http://<your-public-jenkins-url>/github-webhook/` (trailing slash matters)
-      - Content type: `application/json`
-      - Events: at least "Just the push event" (also enable "Releases" if you want a build
-        specifically when you publish a GitHub Release)
-   5. Push a commit (or publish a release) — GitHub calls the webhook, Jenkins starts the build
-      almost immediately instead of waiting for the next poll.
-
-   If you specifically want a build only when a **GitHub Release** is published (rather than on
-   every push), select the **"Releases"** event when creating the webhook in step 4, and add a
-   `when { triggeredBy 'GenericCause' }`/`GitHub Release` check via the **GitHub plugin**'s
-   release trigger, or simply keep pushing a `vX.Y.Z` tag and let the existing push-based trigger
-   build it — the pipeline doesn't need to know the difference, it just builds whatever commit
-   Jenkins checks out.
-
-Run it locally first to sanity-check the same commands the pipeline uses:
-
-```
-cd server
-./mvnw clean verify
-```
-
-## Database localization
-
-Sprint 6 extends localization from the UI into the database. Full plan, design choices and validation results:
-[`docs/database-localization.md`](docs/database-localization.md).
-
-**Method: translation tables with fallback.** Language-neutral data stays as it is: ENUM codes like `PRESENT`,
-dates and numbers. Text that people read is translated in separate tables keyed by `(entity id, lang_code)`.
-This is created by [`database_localization.sql`](database_localization.sql), an additive migration that
-leaves the existing tables and backend queries unchanged.
-
-| Object | Purpose |
-| --- | --- |
-| `languages` | The six UI languages (`en` default, `fi`, `fa`, `ja`, `ru`, `mn`), with text direction (fa = RTL) and the collation that sorts each correctly (fi → `utf8mb4_swedish_ci`) |
-| `course_translations`, `session_translations` | Course name/description and session topic per language. The original column keeps the text as typed |
-| `enum_translations` | Labels for ENUM values (`attendances.status`, `enrollments.status`, `users.role`) in every language |
-| `v_courses_i18n`, `v_sessions_i18n`, `v_attendance_i18n` | Every row × every language, using `COALESCE(translation, original)`. Query with `WHERE lang_code = ?` |
-
-**Encoding.** UTF-8 (`utf8mb4`, which also holds 4-byte characters such as emoji) at every layer: MariaDB
-server flags in `docker-compose.yml`, database and table defaults, `SET NAMES utf8mb4` in the SQL scripts,
-MariaDB Connector/J, and UTF-8 JSON to the browser.
-
-**Language selection.** The client sends the UI language with every request (`Accept-Language: fi, en;q=0.5`),
-so the backend can bind it to `lang_code` in the views. Dates and numbers are stored language-neutral and
-formatted in the browser with `Intl`.
-
-**Validation.** [`docs/database-localization-validation.sql`](docs/database-localization-validation.sql) checks the
-charsets, multi-byte storage, 4-byte round trip, retrieval and fallback in every language, label completeness,
-non-Latin search and per-locale sorting. All checks pass (results in the report).
-
-## API
-
-All endpoints except register/login take `Authorization: Bearer <token>`. Errors are `{"error": "message"}`.
-
-| Method | Path | Who |
+| Sprint | Theme | Goal |
 | --- | --- | --- |
-| POST | `/api/auth/register` | anyone |
-| POST | `/api/auth/login` | anyone |
-| POST | `/api/auth/logout` | logged in |
-| GET | `/api/students` | teacher |
-| GET | `/api/courses` | teacher, student |
-| POST | `/api/courses` | teacher |
-| GET | `/api/courses/{courseId}` | teacher of that course |
-| GET | `/api/courses/{courseId}/attendance` | teacher of that course (every student), or a student enrolled in it (only their own row) |
-| GET | `/api/courses/{courseId}/attendance/export` | teacher of that course |
-| POST | `/api/courses/{courseId}/sessions` | teacher of that course |
-| GET | `/api/sessions/{sessionId}` | teacher of that course |
-| POST | `/api/sessions/{sessionId}/end` | teacher of that course |
-| POST | `/api/sessions/{sessionId}/students/{studentId}/present` | teacher of that course (manual mark) |
-| POST | `/api/sessions/{sessionId}/students/{studentId}/status` | teacher of that course (correct a student's status in any session, including past ones) |
-| POST | `/api/courses/{courseId}/attendance/confirm` | student enrolled in that course |
+| 1 | Project planning & vision | Form the team, choose the topic and technologies, write the vision and plan, create the backlog |
+| 2 | Requirements & database | Database schema, first backend and frontend, Maven project, unit tests and JaCoCo |
+| 3 | UI implementation & CI | Course creation, attendance history and Excel export, Jenkins pipeline, first Docker image |
+| 4 | Docker containerization | Containerized backend and database stack, student view of own attendance |
+| 5 | UI localization | Externalize all UI text, six languages including RTL, language selection |
+| 6 | Database localization & code review | Multilingual database, SonarQube review, refactoring, acceptance test plan, UML/ER diagrams |
+| 7 | Quality assurance | Run the test plan, final unit tests, improve SonarQube results, edit past attendance, heuristic evaluation |
+| 8 | Documentation & finalization | Final technical and user documentation, architecture diagram, final review |
 
-`POST .../status` takes `{"status": "present" | "late" | "absent" | "excused"}` and answers
-`{"sessionId", "studentId", "status"}`. It answers 400 for any other status, 404 if the session is not in one of
-the teacher's courses or the student is not actively enrolled in it, 403 for students and 401 without a token.
-Switching between present and late keeps the original confirmation time, and any other change records the time
-of the correction.
+## Sprint documentation
 
-Request and response shapes are documented in `client/js/api.js`.
+Each sprint below links to its planning and review documents. Where no separate planning document was
+written, the sprint goal and task split are recorded at the start of the review report, and the task
+breakdown was kept on the team's Trello board.
+
+| Sprint | Planning | Review |
+| --- | --- | --- |
+| 1 | [Product vision](Documents/productvision.docx), [initial backlog](Documents/InitialProductBacklog.docx) | [Sprint 1 review](Documents/sprint1review.docx) |
+| 2 | Goals in the review report | [Sprint 2 review](Documents/spint2review.pdf) |
+| 3 | Goals in the review report | [Sprint 3 review](Documents/sprint3review.pdf) |
+| 4 | Trello board | *No review report in the repository* |
+| 5 | Goals in the review report | [Sprint 5 review](Documents/sprint5review.docx) |
+| 6 | [Sprint 6 plan](Documents/Sprint6plan.docx) | [Sprint 6 report](docs/sprint6-report.md) |
+| 7 | Summary in the review report | [Sprint 7 report](docs/sprint7-report.md) ([PDF](Documents/sprint7review.pdf)) |
+| 8 | Trello board | *Added at the final review* |
+
+### 4. Sprint 1 – Project Planning & Vision
+
+- **Project plan summary:** the team was formed, the topic and name were chosen, and the technologies
+  were selected (Java, Javalin and MariaDB, which the course supports). A GitHub repository and a Trello
+  workspace were set up.
+- **Backlog creation:** the [initial product backlog](Documents/InitialProductBacklog.docx) holds five
+  teacher user stories: secure login, digital attendance marking, editing past attendance, attendance
+  statistics, and course and student management.
+- **Vision validation:** the [product vision](Documents/productvision.docx) defines the users (teachers
+  and students), the problem (slow, error-prone paper attendance that is hard to correct) and the value.
+  A first [use case diagram](Documents/k%C3%A4ytt%C3%B6tapauskaavio.png) checked that the vision covered both roles.
+- **Risk and scope definition:** the review noted that the vision needed to be sharpened and that
+  planning was the hardest part. Scope was limited to teachers and students. An `ADMIN` role exists in
+  the schema but is reserved for future use and has no UI.
+- **Documents:** [Sprint 1 review](Documents/sprint1review.docx).
+
+### 5. Sprint 2 – Requirements & Database
+
+- **Functional requirements summary:** users register and log in with a role. Teachers create courses,
+  enroll students and start attendance sessions. Students confirm attendance with the session code. The
+  requirements are listed as user stories (T1–T6, S1–S2) in the
+  [acceptance test plan](docs/acceptance-test-plan.md#3-requirements-under-test).
+- **Use case diagram:** [docs/diagrams/use-case-diagram.png](docs/diagrams/use-case-diagram.png)
+- **ER diagram:** [docs/diagrams/er-diagram.png](docs/diagrams/er-diagram.png)
+- **Database technology:** MariaDB 11, accessed through JDBC with a connection pool
+  (`MariaDbPoolDataSource`). Configuration comes from the `DB_URL`, `DB_USER` and `DB_PASSWORD`
+  environment variables.
+- **Database implementation overview:** [`attendance_tracker_v2.sql`](attendance_tracker_v2.sql) creates
+  `users` (role STUDENT/TEACHER/ADMIN), `courses` (one teacher per course), `sessions` (keyed by
+  course and sequence number), `enrollments` (users N–M courses) and `attendances` (users N–M sessions,
+  status PRESENT/LATE/ABSENT/EXCUSED). Foreign keys, unique keys and `CHECK` constraints enforce
+  integrity in the database itself, and the view `v_attendance_summary` computes per-student totals.
+- **Unit testing strategy and tools:** JUnit 5 tests in `server/src/test/`. The database is an
+  in-memory **H2** instance in MariaDB mode, so tests need no running database. Handlers receive
+  connections and a clock through interfaces, so tests can inject H2, a fake connection or a
+  controllable clock. **JaCoCo** measures coverage.
+- **Documents:** [Sprint 2 review](Documents/spint2review.pdf).
+
+### 6. Sprint 3 – UI Implementation & CI
+
+- **UI framework and design approach:** a dependency-free single-page application in vanilla
+  JavaScript (ES modules) styled with **Tailwind CSS 4**. `router.js` maps hash routes to page modules and
+  guards each route by role, `store.js` keeps the session token, and `api.js` wraps every backend call.
+  The layout is responsive for desktop and phone.
+- **Screens implemented:** login, registration, teacher dashboard (courses and enrollment), teacher
+  session (live code, countdown and roster), teacher attendance table with Excel export, student
+  dashboard, and code confirmation. The student's own attendance view followed in Sprint 4. See the
+  [screenshots](docs/screenshots/).
+- **Code coverage goals and tools:** JaCoCo with a build-breaking minimum of **75 % line and 75 %
+  branch coverage**, configured in [`server/pom.xml`](server/pom.xml).
+- **Jenkins pipeline** ([`Jenkinsfile`](Jenkinsfile), polls GitHub every two minutes):
+  - **Build:** `mvnw clean compile` in `server/` with the Maven Wrapper. It works on Linux and Windows
+    agents.
+  - **Test:** `mvnw test`. JUnit results are published for every build.
+  - **Coverage:** `mvnw verify` runs the JaCoCo report and threshold check. The trend is recorded with
+    the JaCoCo plugin and the HTML report is archived.
+  - Later stages package the jar, run SonarQube (added in Sprint 6) and build the Docker image. Setup
+    instructions: [docs/jenkins-setup.md](docs/jenkins-setup.md).
+- **Documents:** [Sprint 3 review](Documents/sprint3review.pdf).
+
+### 7. Sprint 4 – Docker Containerization
+
+- **Purpose of Docker:** to give every developer, the Jenkins agent and the testers the same runtime and
+  database with one command, with no local installation of Java or MariaDB.
+- **Services containerized:** the backend (`server`) and the database (`db`, MariaDB 11). The static
+  frontend is served with `npx serve` and is not containerized.
+- **Dockerfile and compose overview:**
+  - [`server/Dockerfile`](server/Dockerfile) is a multi-stage build: a Maven + JDK 21 stage caches
+    dependencies and builds the fat jar, and a slim `eclipse-temurin:21-jre-alpine` stage runs it as a
+    non-root user on port 3000.
+  - [`docker-compose.yml`](docker-compose.yml) starts MariaDB with `utf8mb4` defaults and a health check.
+    It loads the schema, localization and demo data scripts on the first start, and starts the backend
+    once the database is healthy. Ports: backend `3000`, database `3307` on the host.
+  - [`server/Makefile`](server/Makefile) wraps the common commands (`make up`, `make down`, `make logs`,
+    `make docker-build`).
+- **Use in development and testing:** developers run `docker compose up -d --build` to get a seeded
+  database and backend, and `docker compose down -v` to reset to a clean state. The acceptance tests use
+  the same stack as their test environment, and Jenkins builds the image in its Docker Build stage.
+- The first Dockerfile and compose stack were added at the end of Sprint 3 together with Jenkins. In
+  Sprint 4 the team also added the student's own attendance view (`GET /api/courses/{id}/attendance`
+  returns only the student's own row).
+- **Documents:** planned on the Trello board. No separate review report is in the repository.
+
+### 8. Sprint 5 – UI Localization & Kubernetes
+
+- **Supported UI languages:** English (default and fallback), Finnish, Farsi (right-to-left, Persian
+  digits, Solar Hijri calendar), Japanese, Russian and Mongolian.
+- **Localization approach:** all static text was externalized into one JSON resource file per language
+  in [`client/locales/`](client/locales/). A small `t()` lookup in `client/js/i18n.js` handles placeholders
+  and plural forms with `Intl.PluralRules`, and dates and numbers are formatted with `Intl`. The language
+  selector in the header switches the language without a reload and remembers the choice. Details:
+  [client/LOCALIZATION.md](client/LOCALIZATION.md).
+- **Kubernetes:** not applied. The system runs as a single backend and database, so the Docker Compose
+  stack was enough for development and testing.
+- **Documents:** [Sprint 5 review](Documents/sprint5review.docx), which also contains the sprint goals.
+
+### 9. Sprint 6 – Database Localization
+
+- **Language-specific data handling:** language-neutral data (ENUM codes, dates, numbers) is stored
+  once. Human-readable text is translated in separate tables keyed by entity and language code:
+  `languages`, `course_translations`, `session_translations` and `enum_translations`. The views
+  `v_courses_i18n`, `v_sessions_i18n` and `v_attendance_i18n` return each row in every language and fall
+  back to the original text. Each language stores its text direction and the collation that sorts it
+  correctly. The client sends the UI language as `Accept-Language` with every request.
+- **Migration and schema changes:** [`database_localization.sql`](database_localization.sql) is an
+  additive migration. It leaves the existing tables and backend queries unchanged, and it is loaded
+  automatically by Docker Compose. The database uses `utf8mb4` at every layer.
+- **Validation approach:** [`docs/database-localization-validation.sql`](docs/database-localization-validation.sql)
+  runs 12 checks covering charsets, multi-byte and 4-byte round trips, retrieval and fallback in every
+  language, label completeness, non-Latin search and per-locale sorting. All checks pass. An end-to-end
+  run in five languages confirmed that every script is stored and displayed correctly.
+- The sprint also included a SonarQube code review, client refactoring, the acceptance test plan and the
+  UML/ER diagrams in [`docs/diagrams/`](docs/diagrams/).
+- **Documents:** [Sprint 6 plan](Documents/Sprint6plan.docx), [Sprint 6 report](docs/sprint6-report.md),
+  [database localization report](docs/database-localization.md).
+
+### 10. Sprint 7 – Quality Assurance
+
+- **SonarQube usage and metrics:** SonarQube Community Build runs locally in Docker
+  ([`docker-compose.sonar.yml`](docker-compose.sonar.yml)) and as an optional Jenkins stage, configured by
+  [`sonar-project.properties`](sonar-project.properties). The final analysis (29 Nov 2026) shows:
+  quality gate **passed**, about 2,200 lines of code, **81.0 % coverage**, **0.0 % duplication**,
+  security A (0 issues), maintainability A (0 issues), reliability C (4 open issues) and 0 security
+  hotspots. Full report with metrics and charts: [docs/code-review/README.md](docs/code-review/README.md).
+  Before and after screenshots: [docs/code-review/img-sampo/](docs/code-review/img-sampo/).
+- **Code quality goals:** pass the *Sonar way* quality gate, keep duplication under 3 %, keep cyclomatic
+  complexity at 10 or less and cognitive complexity at 15 or less per method, and keep coverage of at
+  least 75 %. ESLint enforces the complexity and function-length limits in the client.
+- **JMeter test scenarios:** not executed. Five performance test cases (AT-P-01 to AT-P-05, for example
+  30 students confirming at once with a p95 response below 500 ms) are specified in the acceptance test
+  plan, which names JMeter or k6 as the tool.
+- **Functional and non-functional testing:** the team ran the
+  [acceptance test plan](docs/acceptance-test-plan.md), which has 32 functional, 8 usability, 5
+  performance and 8 reliability test cases with a coverage matrix. They added unit tests for new code,
+  caught unhandled promises, implemented the missing *edit past attendance* feature, and did a heuristic
+  usability evaluation.
+- **Documents:** [Sprint 7 report](docs/sprint7-report.md), [refactoring notes](docs/code-review/img-sampo/refactoring-report.md).
+
+### 11. Sprint 8 – Documentation & Finalization
+
+- **Technical documentation:** this README, the [diagrams](docs/diagrams/) (PlantUML sources with PNG
+  and SVG exports), the [database localization report](docs/database-localization.md), the
+  [UI localization guide](client/LOCALIZATION.md), the [code review report](docs/code-review/README.md)
+  and the [Jenkins setup guide](docs/jenkins-setup.md).
+- **User documentation:**
+  - *Teacher:* register or log in, create a course and enroll students, then press *Start session*. Show
+    the two-digit code to the class while the roster fills in. Open the course's attendance table to see
+    totals, select any cell to correct a status, and export the table to Excel.
+  - *Student:* log in, choose the course, and type the code shown in class before the countdown ends.
+    The course page shows the student's own attendance history.
+  - The language can be changed at any time from the selector in the header.
+- **API documentation:** [docs/api.md](docs/api.md) lists every REST endpoint, who may call it, and the
+  error behavior.
+- **Final system architecture diagram:**
+  [component and deployment diagram](docs/diagrams/component-diagram.png). The browser client talks
+  HTTP/JSON to the Javalin REST API (`AuthApi`, `CourseApi`, `SessionApi`, `AttendanceApi`), which uses
+  JDBC to reach MariaDB. See also the [class diagram](docs/diagrams/class-diagram.png) and the
+  [sequence diagram for confirming attendance](docs/diagrams/sequence-confirm-attendance.png).
+- **Documents:** the planning and the final review are added at the final sprint review.
+
+## 12. How to Run the Project
+
+### Prerequisites
+
+- Docker with Docker Compose (recommended), or JDK 21+ and MariaDB 11 for a run without Docker.
+- Node.js 20+ to serve the frontend and run the client tests.
+- Git.
+
+### Environment setup
+
+```
+git clone https://github.com/mortargoblin/attendance_tracker.git
+cd attendance_tracker
+```
+
+The backend reads these environment variables. Docker Compose sets them for you.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DB_URL` | `jdbc:mariadb://localhost:3306/attendance_tracker` | JDBC URL of the database |
+| `DB_USER`, `DB_PASSWORD` | `root` / `root` | Database credentials |
+| `PORT` | `3000` | Backend HTTP port |
+| `CORS_ORIGINS` | `http://127.0.0.1:1337,http://localhost:1337` | Allowed frontend origins |
+
+### Docker commands
+
+```
+docker compose up -d --build      # MariaDB (host port 3307) + backend (port 3000)
+cd client && npm run serve        # frontend on http://127.0.0.1:1337
+docker compose down               # stop (add -v to reset the database)
+```
+
+The database is seeded on the first start only. Run `docker compose down -v` to reload the seed data.
+
+**Without Docker:** load `attendance_tracker_v2.sql`, `database_localization.sql` and `demo_data.sql`
+into MariaDB, then run `./mvnw package` and `java -jar target/attendance-tracker-server.jar` in `server/`,
+and serve the client as above. On Windows, `start.bat` builds and starts the backend and frontend in
+one step.
+
+### Accessing the application
+
+Open **http://127.0.0.1:1337**. The API is at http://localhost:3000. The demo data provides these
+accounts, all with the password `password123`:
+
+- Teacher: `teacher@example.com`
+- Students: `<firstname>.<lastname>@example.com`, for example `aino.virtanen@example.com`
+
+## 13. Testing Instructions
+
+### Unit tests
+
+```
+cd server && ./mvnw clean verify   # backend: JUnit 5 unit and API tests + JaCoCo check (no database needed)
+cd client && npm test              # frontend: Node test runner (i18n, locale files, routing, UI logic)
+cd client && npm run lint          # ESLint
+```
+
+The backend suite starts the real Javalin server against in-memory H2 and calls it over HTTP. It covers
+authentication, courses, sessions, attendance reports, Excel export, corrections, CORS and security
+headers. The build fails if line or branch coverage falls below 75 %.
+
+### Test coverage
+
+- Backend HTML report: `server/target/site/jacoco/index.html`, generated by `./mvnw verify`. Jenkins
+  also shows the coverage trend and archives the report for each build.
+- Client LCOV report: `client/coverage/lcov.info`, generated by `npm test`.
+- Combined coverage in SonarQube: start `docker compose -f docker-compose.sonar.yml up -d`, open
+  http://localhost:9000, and follow [docs/code-review/README.md](docs/code-review/README.md#8-reproducing-the-analysis).
+
+### Performance testing
+
+No automated performance tests were run. The planned scenarios and their pass criteria are in
+section 6.3 of the [acceptance test plan](docs/acceptance-test-plan.md#63-performance-and-reliability-tests).
+
+## 14. Repository Structure
+
+| Path | Contents |
+| --- | --- |
+| [`/client`](client/) | Frontend SPA: `js/` (router, API client, i18n, pages), `locales/` (translation files), `test/` (unit tests), Tailwind sources |
+| [`/server`](server/) | Backend Maven project: `src/main/java` (REST API), `src/test` (JUnit tests and H2 schema), `Dockerfile`, `Makefile`, PMD config |
+| [`/docs`](docs/) | Technical documentation: `diagrams/`, `code-review/` (SonarQube report and data), `screenshots/`, sprint 6–7 reports, acceptance test plan, database localization, API and Jenkins guides |
+| [`/Documents`](Documents/) | Project management documents: product vision, initial backlog, sprint plans and reviews, early UML diagrams (in Finnish) |
+| `/*.sql` | Database scripts: `attendance_tracker_v2.sql` (schema), `database_localization.sql` (localization migration), `demo_data.sql` (demo users). `attendance_tracker.sql` is the first version, kept for history |
+| `docker-compose.yml`, `docker-compose.sonar.yml` | Application stack (MariaDB + backend) and local SonarQube server |
+| `Jenkinsfile` | CI pipeline: build, test, coverage, SonarQube, package, Docker image |
+| `sonar-project.properties` | SonarScanner configuration |
+| `start.bat` | Windows one-step local start without Docker |
+
+There is no `/k8s` directory, because Kubernetes was not used.
+
+## 15. Authors
+
+**Team 5**
+
+| Name | Role and main responsibilities |
+| --- | --- |
+| **Tom Laukkanen** | Backend developer: REST API and endpoints, UI localization (Sprint 5), SonarQube analysis, heuristic evaluation |
+| **Sampo Westman** | Project management and DevOps: Jenkins CI integration, localization overview, SonarQube fixes and refactoring, edit-attendance feature and its tests |
+| **Aaro Saarinen** | Frontend developer and QA: client UI, code clean-up, acceptance test plan, database localization, architecture diagrams, user stories |
+
+**Course:** *&lt;course name&gt;*, Autumn 2026
+
+## License
+
+See [LICENSE](LICENSE).
