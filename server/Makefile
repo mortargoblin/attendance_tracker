@@ -8,6 +8,8 @@ IMAGE      := attendance-tracker-server
 # Prefer the `docker compose` plugin, fall back to standalone `docker-compose`
 COMPOSE_BIN := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || \
                  (command -v docker-compose >/dev/null 2>&1 && echo docker-compose))
+# Network created by compose (project name defaults to the repo folder name); docker-run joins it
+COMPOSE_NETWORK ?= attendance_tracker_default
 COMPOSE     = $(if $(COMPOSE_BIN),$(COMPOSE_BIN) -f ../docker-compose.yml,$(error Docker Compose not found; install it (Arch: sudo pacman -S docker-compose)))
 
 # Runtime configuration (override on the command line, e.g. `make run PORT=8080`)
@@ -78,14 +80,14 @@ clean: ## Remove build output
 docker-build: ## Build the backend Docker image
 	docker build -t $(IMAGE) .
 
-docker-run: docker-build ## Run the backend image standalone (DB on the host)
-	docker run --rm -p $(PORT):3000 --add-host=host.docker.internal:host-gateway \
-		-e DB_URL=jdbc:mariadb://host.docker.internal:3307/attendance_tracker \
+docker-run: docker-build ## Run the backend image standalone (needs db-up first)
+	docker run --rm -p $(PORT):3000 --network $(COMPOSE_NETWORK) \
+		-e DB_URL=jdbc:mariadb://db:3306/attendance_tracker \
 		-e DB_USER=$(DB_USER) -e DB_PASSWORD=$(DB_PASSWORD) \
 		-e CORS_ORIGINS=$(CORS_ORIGINS) $(IMAGE)
 
-db-up: ## Start only the MariaDB container (port 3307)
-	$(COMPOSE) up -d db
+db-up: ## Start only the MariaDB container (port 3307) and wait until it is healthy
+	$(COMPOSE) up -d --wait db
 
 up: ## Start MariaDB + backend with docker compose
 	$(COMPOSE) up -d --build
